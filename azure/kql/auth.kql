@@ -1,0 +1,22 @@
+source
+| extend IsPublic = isnotempty(SrcIp) and SrcIp != "127.0.0.1" and ipv4_is_private(SrcIp) == false
+| extend Geo = iif(IsPublic, geo_location(SrcIp), parse_json("{}"))
+| project TimeGenerated,
+          EventStartTime = TimeGenerated, EventEndTime = TimeGenerated, EventCount = toint(1),
+          EventType = Action, EventResult = Result, EventResultDetails = ResultDetails,
+          EventOriginalResultDetails = OriginalReason,
+          EventProduct = Product,
+          EventVendor = case(Product == "OpenSSH", "OpenBSD", Product == "OpenVPN", "OpenVPN", "Linux"),
+          EventSchemaVersion = "0.1.4", EventMessage = Message,
+          EventSeverity = iif(Result == "Failure", "Low", "Informational"),
+          DvcHostname = Hostname, DvcIpAddr = DvcIp,
+          TargetUsername = User, TargetUsernameType = "Simple",
+          ActorUsername = Actor, ActorUsernameType = iif(isnotempty(Actor), "Simple", ""),
+          TargetAppName = Product, TargetAppType = "Service",
+          TargetHostname = Hostname, TargetIpAddr = DvcIp, TargetPortNumber = TargetPort,
+          TargetSessionId = SessionId,
+          LogonMethod = Method, LogonProtocol = Protocol,
+          SrcIpAddr = SrcIp, SrcPortNumber = SrcPort,
+          SrcGeoCountry = tostring(Geo.Country), SrcGeoRegion = tostring(Geo.State), SrcGeoCity = tostring(Geo.City),
+          SrcGeoLatitude = todouble(Geo.Latitude), SrcGeoLongitude = todouble(Geo.Longitude),
+          AdditionalFields = pack("TunnelIp", TunnelIp, "KeyFingerprint", KeyFingerprint, "Command", Command)

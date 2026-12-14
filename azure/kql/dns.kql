@@ -1,0 +1,17 @@
+source
+| extend DnsResponseCode = toint(case(Rcode == "NOERROR" or Rcode == "NODATA", 0, Rcode == "FORMERR", 1, Rcode == "SERVFAIL", 2, Rcode == "NXDOMAIN", 3, Rcode == "NOTIMP", 4, Rcode == "REFUSED", 5, -1))
+| extend DnsQueryType = toint(case(QueryType == "A", 1, QueryType == "NS", 2, QueryType == "CNAME", 5, QueryType == "SOA", 6, QueryType == "PTR", 12, QueryType == "MX", 15, QueryType == "TXT", 16, QueryType == "AAAA", 28, QueryType == "SRV", 33, QueryType == "NAPTR", 35, QueryType == "DS", 43, QueryType == "DNSKEY", 48, QueryType == "SVCB", 64, QueryType == "HTTPS", 65, QueryType == "ANY", 255, long(null)))
+| extend EventResult = iif(DnsResponseCode == 0, "Success", "Failure"),
+         EventResultDetails = iif(Rcode == "NODATA", "NOERROR", Rcode),
+         DvcAction = iif(Outcome == "blocked", "Deny", "Allow")
+| project TimeGenerated,
+          EventStartTime, EventEndTime = TimeGenerated, EventCount = toint(1),
+          EventType = "Query", EventSubType = "response", EventResult, EventResultDetails,
+          EventOriginalType = Outcome, EventProduct = "Pi-hole", EventVendor = "Pi-hole",
+          EventProductVersion = ProductVersion, EventSchemaVersion = "0.1.7",
+          Dvc = Hostname, DvcHostname = Hostname, DvcIpAddr = DvcIp, DvcAction, RuleName = iif(Outcome == "blocked", BlockReason, ""),
+          SrcIpAddr = SrcIp, SrcPortNumber = SrcPort, DstIpAddr = DvcIp, DstPortNumber = toint(53),
+          DnsQuery = Query, DnsQueryTypeName = QueryType, DnsQueryType,
+          DnsResponseCode, DnsResponseName = Answers,
+          DnsSessionId = tostring(QueryId), DnsNetworkDuration = DurationMs,
+          AdditionalFields = pack("Outcome", Outcome, "Upstream", Upstream, "PiholeStatus", Rcode, "Cnames", Cnames)

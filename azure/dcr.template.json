@@ -1,0 +1,341 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "workspaceResourceId": {
+      "type": "string",
+      "metadata": {
+        "description": "Resource ID of the Sentinel workspace"
+      }
+    },
+    "dcrName": {
+      "type": "string",
+      "defaultValue": "dcr-raspberrypi"
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "Must be the workspace region"
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Insights/dataCollectionRules",
+      "apiVersion": "2023-03-11",
+      "name": "[parameters('dcrName')]",
+      "location": "[parameters('location')]",
+      "kind": "Direct",
+      "properties": {
+        "description": "Raspberry Pi (Pi-hole, OpenSSH, OpenVPN) to Microsoft Sentinel ASIM tables via Logs Ingestion API",
+        "streamDeclarations": {
+          "Custom-PiDns": {
+            "columns": [
+              {
+                "name": "TimeGenerated",
+                "type": "datetime"
+              },
+              {
+                "name": "EventStartTime",
+                "type": "datetime"
+              },
+              {
+                "name": "QueryId",
+                "type": "int"
+              },
+              {
+                "name": "SrcIp",
+                "type": "string"
+              },
+              {
+                "name": "SrcPort",
+                "type": "int"
+              },
+              {
+                "name": "Query",
+                "type": "string"
+              },
+              {
+                "name": "QueryType",
+                "type": "string"
+              },
+              {
+                "name": "Outcome",
+                "type": "string"
+              },
+              {
+                "name": "BlockReason",
+                "type": "string"
+              },
+              {
+                "name": "Upstream",
+                "type": "string"
+              },
+              {
+                "name": "Answers",
+                "type": "string"
+              },
+              {
+                "name": "Cnames",
+                "type": "string"
+              },
+              {
+                "name": "Rcode",
+                "type": "string"
+              },
+              {
+                "name": "DurationMs",
+                "type": "int"
+              },
+              {
+                "name": "Hostname",
+                "type": "string"
+              },
+              {
+                "name": "DvcIp",
+                "type": "string"
+              },
+              {
+                "name": "ProductVersion",
+                "type": "string"
+              }
+            ]
+          },
+          "Custom-PiAuth": {
+            "columns": [
+              {
+                "name": "TimeGenerated",
+                "type": "datetime"
+              },
+              {
+                "name": "Product",
+                "type": "string"
+              },
+              {
+                "name": "Action",
+                "type": "string"
+              },
+              {
+                "name": "Result",
+                "type": "string"
+              },
+              {
+                "name": "ResultDetails",
+                "type": "string"
+              },
+              {
+                "name": "OriginalReason",
+                "type": "string"
+              },
+              {
+                "name": "User",
+                "type": "string"
+              },
+              {
+                "name": "Actor",
+                "type": "string"
+              },
+              {
+                "name": "SrcIp",
+                "type": "string"
+              },
+              {
+                "name": "SrcPort",
+                "type": "int"
+              },
+              {
+                "name": "Method",
+                "type": "string"
+              },
+              {
+                "name": "Protocol",
+                "type": "string"
+              },
+              {
+                "name": "TargetPort",
+                "type": "int"
+              },
+              {
+                "name": "SessionId",
+                "type": "string"
+              },
+              {
+                "name": "TunnelIp",
+                "type": "string"
+              },
+              {
+                "name": "KeyFingerprint",
+                "type": "string"
+              },
+              {
+                "name": "Command",
+                "type": "string"
+              },
+              {
+                "name": "Hostname",
+                "type": "string"
+              },
+              {
+                "name": "DvcIp",
+                "type": "string"
+              },
+              {
+                "name": "Message",
+                "type": "string"
+              }
+            ]
+          },
+          "Custom-PiNetSession": {
+            "columns": [
+              {
+                "name": "TimeGenerated",
+                "type": "datetime"
+              },
+              {
+                "name": "SrcIp",
+                "type": "string"
+              },
+              {
+                "name": "SrcPort",
+                "type": "int"
+              },
+              {
+                "name": "DstPort",
+                "type": "int"
+              },
+              {
+                "name": "Reason",
+                "type": "string"
+              },
+              {
+                "name": "Hostname",
+                "type": "string"
+              },
+              {
+                "name": "DvcIp",
+                "type": "string"
+              },
+              {
+                "name": "Message",
+                "type": "string"
+              }
+            ]
+          },
+          "Custom-PiHealth": {
+            "columns": [
+              {
+                "name": "TimeGenerated",
+                "type": "datetime"
+              },
+              {
+                "name": "Computer",
+                "type": "string"
+              },
+              {
+                "name": "ShipperVersion",
+                "type": "string"
+              },
+              {
+                "name": "UptimeSec",
+                "type": "long"
+              },
+              {
+                "name": "LinesRead",
+                "type": "dynamic"
+              },
+              {
+                "name": "EventsSent",
+                "type": "dynamic"
+              },
+              {
+                "name": "Errors",
+                "type": "int"
+              },
+              {
+                "name": "LastError",
+                "type": "string"
+              },
+              {
+                "name": "BufferedEvents",
+                "type": "int"
+              },
+              {
+                "name": "PiholeLogBytes",
+                "type": "long"
+              },
+              {
+                "name": "LagSec",
+                "type": "int"
+              }
+            ]
+          }
+        },
+        "destinations": {
+          "logAnalytics": [
+            {
+              "workspaceResourceId": "[parameters('workspaceResourceId')]",
+              "name": "sentinelDl"
+            }
+          ]
+        },
+        "dataFlows": [
+          {
+            "streams": [
+              "Custom-PiDns"
+            ],
+            "destinations": [
+              "sentinelDl"
+            ],
+            "transformKql": "source\n| extend DnsResponseCode = toint(case(Rcode == \"NOERROR\" or Rcode == \"NODATA\", 0, Rcode == \"FORMERR\", 1, Rcode == \"SERVFAIL\", 2, Rcode == \"NXDOMAIN\", 3, Rcode == \"NOTIMP\", 4, Rcode == \"REFUSED\", 5, -1))\n| extend DnsQueryType = toint(case(QueryType == \"A\", 1, QueryType == \"NS\", 2, QueryType == \"CNAME\", 5, QueryType == \"SOA\", 6, QueryType == \"PTR\", 12, QueryType == \"MX\", 15, QueryType == \"TXT\", 16, QueryType == \"AAAA\", 28, QueryType == \"SRV\", 33, QueryType == \"NAPTR\", 35, QueryType == \"DS\", 43, QueryType == \"DNSKEY\", 48, QueryType == \"SVCB\", 64, QueryType == \"HTTPS\", 65, QueryType == \"ANY\", 255, long(null)))\n| extend EventResult = iif(DnsResponseCode == 0, \"Success\", \"Failure\"),\n         EventResultDetails = iif(Rcode == \"NODATA\", \"NOERROR\", Rcode),\n         DvcAction = iif(Outcome == \"blocked\", \"Deny\", \"Allow\")\n| project TimeGenerated,\n          EventStartTime, EventEndTime = TimeGenerated, EventCount = toint(1),\n          EventType = \"Query\", EventSubType = \"response\", EventResult, EventResultDetails,\n          EventOriginalType = Outcome, EventProduct = \"Pi-hole\", EventVendor = \"Pi-hole\",\n          EventProductVersion = ProductVersion, EventSchemaVersion = \"0.1.7\",\n          Dvc = Hostname, DvcHostname = Hostname, DvcIpAddr = DvcIp, DvcAction, RuleName = iif(Outcome == \"blocked\", BlockReason, \"\"),\n          SrcIpAddr = SrcIp, SrcPortNumber = SrcPort, DstIpAddr = DvcIp, DstPortNumber = toint(53),\n          DnsQuery = Query, DnsQueryTypeName = QueryType, DnsQueryType,\n          DnsResponseCode, DnsResponseName = Answers,\n          DnsSessionId = tostring(QueryId), DnsNetworkDuration = DurationMs,\n          AdditionalFields = pack(\"Outcome\", Outcome, \"Upstream\", Upstream, \"PiholeStatus\", Rcode, \"Cnames\", Cnames)",
+            "outputStream": "Microsoft-ASimDnsActivityLogs"
+          },
+          {
+            "streams": [
+              "Custom-PiAuth"
+            ],
+            "destinations": [
+              "sentinelDl"
+            ],
+            "transformKql": "source\n| extend IsPublic = isnotempty(SrcIp) and SrcIp != \"127.0.0.1\" and ipv4_is_private(SrcIp) == false\n| extend Geo = iif(IsPublic, geo_location(SrcIp), parse_json(\"{}\"))\n| project TimeGenerated,\n          EventStartTime = TimeGenerated, EventEndTime = TimeGenerated, EventCount = toint(1),\n          EventType = Action, EventResult = Result, EventResultDetails = ResultDetails,\n          EventOriginalResultDetails = OriginalReason,\n          EventProduct = Product,\n          EventVendor = case(Product == \"OpenSSH\", \"OpenBSD\", Product == \"OpenVPN\", \"OpenVPN\", \"Linux\"),\n          EventSchemaVersion = \"0.1.4\", EventMessage = Message,\n          EventSeverity = iif(Result == \"Failure\", \"Low\", \"Informational\"),\n          DvcHostname = Hostname, DvcIpAddr = DvcIp,\n          TargetUsername = User, TargetUsernameType = \"Simple\",\n          ActorUsername = Actor, ActorUsernameType = iif(isnotempty(Actor), \"Simple\", \"\"),\n          TargetAppName = Product, TargetAppType = \"Service\",\n          TargetHostname = Hostname, TargetIpAddr = DvcIp, TargetPortNumber = TargetPort,\n          TargetSessionId = SessionId,\n          LogonMethod = Method, LogonProtocol = Protocol,\n          SrcIpAddr = SrcIp, SrcPortNumber = SrcPort,\n          SrcGeoCountry = tostring(Geo.Country), SrcGeoRegion = tostring(Geo.State), SrcGeoCity = tostring(Geo.City),\n          SrcGeoLatitude = todouble(Geo.Latitude), SrcGeoLongitude = todouble(Geo.Longitude),\n          AdditionalFields = pack(\"TunnelIp\", TunnelIp, \"KeyFingerprint\", KeyFingerprint, \"Command\", Command)",
+            "outputStream": "Microsoft-ASimAuthenticationEventLogs"
+          },
+          {
+            "streams": [
+              "Custom-PiNetSession"
+            ],
+            "destinations": [
+              "sentinelDl"
+            ],
+            "transformKql": "source\n| extend Geo = geo_location(SrcIp)\n| project TimeGenerated,\n          EventStartTime = TimeGenerated, EventEndTime = TimeGenerated, EventCount = toint(1),\n          EventType = \"Flow\", EventResult = \"Failure\", EventSeverity = \"Low\",\n          EventOriginalResultDetails = Reason, EventMessage = Message,\n          EventProduct = \"OpenVPN\", EventVendor = \"OpenVPN\", EventSchemaVersion = \"0.2.6\",\n          DvcAction = \"Deny\", DvcHostname = Hostname, DvcIpAddr = DvcIp,\n          NetworkDirection = \"Inbound\", NetworkProtocol = \"UDP\", DstAppName = \"OpenVPN\",\n          SrcIpAddr = SrcIp, SrcPortNumber = SrcPort, DstIpAddr = DvcIp, DstPortNumber = DstPort,\n          SrcGeoCountry = tostring(Geo.Country), SrcGeoRegion = tostring(Geo.State), SrcGeoCity = tostring(Geo.City),\n          SrcGeoLatitude = todouble(Geo.Latitude), SrcGeoLongitude = todouble(Geo.Longitude)",
+            "outputStream": "Microsoft-ASimNetworkSessionLogs"
+          },
+          {
+            "streams": [
+              "Custom-PiHealth"
+            ],
+            "destinations": [
+              "sentinelDl"
+            ],
+            "transformKql": "source",
+            "outputStream": "Custom-PiShipperHealth_CL"
+          }
+        ]
+      }
+    }
+  ],
+  "outputs": {
+    "dcrResourceId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Insights/dataCollectionRules', parameters('dcrName'))]"
+    },
+    "dcrImmutableId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Insights/dataCollectionRules', parameters('dcrName')), '2023-03-11').immutableId]"
+    },
+    "logsIngestionEndpoint": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Insights/dataCollectionRules', parameters('dcrName')), '2023-03-11').endpoints.logsIngestion]"
+    }
+  }
+}

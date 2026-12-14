@@ -1,0 +1,195 @@
+// Hunting and statistics queries for the Raspberry Pi tables in Microsoft Sentinel.
+// Tables: ASimDnsActivityLogs (EventProduct == "Pi-hole"), ASimAuthenticationEventLogs and
+// ASimNetworkSessionLogs (DvcHostname == "raspberrypi"), PiShipperHealth_CL.
+// Change "raspberrypi" if your Pi has another hostname in config.json.
+
+// =============================================================== SSH and sudo
+
+// Brute force followed by a successful logon from the same address (should stay empty)
+let failures = ASimAuthenticationEventLogs
+    | where TimeGenerated > ago(1d) and DvcHostname == "raspberrypi" and EventProduct == "OpenSSH"
+    | where EventType == "Logon" and EventResult == "Failure"
+    | summarize Failures = count(), FirstFail = min(TimeGenerated), Users = make_set(TargetUsername, 20) by SrcIpAddr;
+ASimAuthenticationEventLogs
+| where TimeGenerated > ago(1d) and DvcHostname == "raspberrypi" and EventProduct == "OpenSSH"
+| where EventType == "Logon" and EventResult == "Success"
+| join kind=inner failures on SrcIpAddr
+| where TimeGenerated > FirstFail
+| project TimeGenerated, SrcIpAddr, SrcGeoCountry, TargetUsername, LogonMethod, Failures, Users;
+
+// Successful SSH logons from outside the LAN or VPN, or without a key
+ASimAuthenticationEventLogs
+| where DvcHostname == "raspberrypi" and EventProduct == "OpenSSH" and EventType == "Logon" and EventResult == "Success"
+| where not(ipv4_is_private(SrcIpAddr)) or LogonMethod != "PKI"
+| project TimeGenerated, TargetUsername, SrcIpAddr, SrcGeoCountry, LogonMethod,
+          KeyFingerprint = tostring(AdditionalFields.KeyFingerprint);
+
+// SSH key never seen in the previous 30 days
+let known = ASimAuthenticationEventLogs
+    | where TimeGenerated between (ago(30d) .. ago(1d)) and EventProduct == "OpenSSH" and EventResult == "Success"
+    | distinct Key = tostring(AdditionalFields.KeyFingerprint);
+ASimAuthenticationEventLogs
+| where TimeGenerated > ago(1d) and EventProduct == "OpenSSH" and EventResult == "Success"
+| extend Key = tostring(AdditionalFields.KeyFingerprint)
+| where isnotempty(Key)
+| join kind=leftanti known on Key
+| project TimeGenerated, TargetUsername, SrcIpAddr, Key;
+
+// sudo commands
+ASimAuthenticationEventLogs
+| where DvcHostname == "raspberrypi" and EventProduct == "sudo"
+| project TimeGenerated, ActorUsername, TargetUsername, EventResult, Command = tostring(AdditionalFields.Command)
+| order by TimeGenerated desc;
+
+// =============================================================== OpenVPN
+
+// VPN sessions with duration
+let logoffs = ASimAuthenticationEventLogs
+    | where EventProduct == "OpenVPN" and EventType == "Logoff"
+    | project LogoffTime = TimeGenerated, TargetSessionId;
+ASimAuthenticationEventLogs
+| where EventProduct == "OpenVPN" and EventType == "Logon" and EventResult == "Success"
+| project LogonTime = TimeGenerated, TargetSessionId, TargetUsername, SrcIpAddr, SrcGeoCountry,
+          TunnelIp = tostring(AdditionalFields.TunnelIp)
+| join kind=leftouter logoffs on TargetSessionId
+| extend Duration = LogoffTime - LogonTime
+| project LogonTime, TargetUsername, SrcIpAddr, SrcGeoCountry, TunnelIp, Duration;
+
+// VPN logon from a country never seen before (tolower absorbs geo_location's inconsistent casing)
+let knownCountries = ASimAuthenticationEventLogs
+    | where TimeGenerated between (ago(30d) .. ago(1d)) and EventProduct == "OpenVPN" and EventType == "Logon" and EventResult == "Success"
+    | distinct Country = tolower(SrcGeoCountry);
+ASimAuthenticationEventLogs
+| where TimeGenerated > ago(1d) and EventProduct == "OpenVPN" and EventType == "Logon" and EventResult == "Success"
+| extend Country = tolower(SrcGeoCountry)
+| join kind=leftanti knownCountries on Country
+| project TimeGenerated, TargetUsername, SrcIpAddr, SrcGeoCountry, SrcGeoCity, TunnelIp = tostring(AdditionalFields.TunnelIp);
+
+// Scanners on the VPN port, by country and day
+ASimNetworkSessionLogs
+| where DvcHostname == "raspberrypi" and DstAppName == "OpenVPN" and DvcAction == "Deny"
+| summarize Packets = count(), Sources = dcount(SrcIpAddr) by Country = tolower(SrcGeoCountry), bin(TimeGenerated, 1d)
+| order by Packets desc;
+
+// =============================================================== DNS hunting
+
+// Domains seen for the first time in the last 24 hours
+let parent = (d: string) { strcat_array(array_slice(split(d, "."), -2, -1), ".") };
+let baseline = ASimDnsActivityLogs
+    | where TimeGenerated between (ago(14d) .. ago(1d)) and EventProduct == "Pi-hole"
+    | distinct Parent = parent(DnsQuery);
+ASimDnsActivityLogs
+| where TimeGenerated > ago(1d) and EventProduct == "Pi-hole" and DvcAction == "Allow"
+| extend Parent = parent(DnsQuery)
+| join kind=leftanti baseline on Parent
+| summarize Queries = count(), Devices = make_set(SrcIpAddr, 5), Sample = take_any(DnsQuery), FirstSeen = min(TimeGenerated) by Parent
+| order by FirstSeen desc;
+
+// Beaconing: domains queried at very regular intervals (legitimate telemetry shows up too)
+ASimDnsActivityLogs
+| where TimeGenerated > ago(1d) and EventProduct == "Pi-hole"
+| summarize Times = make_list(TimeGenerated, 2000), Queries = count() by SrcIpAddr, DnsQuery
+| where Queries > 30
+| mv-apply Times to typeof(datetime) on (
+    order by Times asc
+    | extend Delta = datetime_diff('second', Times, prev(Times))
+    | where isnotnull(Delta)
+    | summarize AvgDelta = avg(Delta), StdDelta = stdev(Delta))
+| extend Jitter = round(StdDelta / AvgDelta, 2)
+| where AvgDelta > 30 and Jitter < 0.2
+| order by Queries desc;
+
+// Possible DNS tunneling or DGA: many unique names under one parent, or very long labels
+ASimDnsActivityLogs
+| where TimeGenerated > ago(1d) and EventProduct == "Pi-hole"
+| extend Parent = strcat_array(array_slice(split(DnsQuery, "."), -2, -1), "."), FirstLabel = tostring(split(DnsQuery, ".")[0])
+| summarize UniqueNames = dcount(DnsQuery), MaxLabelLen = max(strlen(FirstLabel)), Queries = count() by SrcIpAddr, Parent
+| where UniqueNames > 100 or MaxLabelLen > 40
+| order by UniqueNames desc;
+
+// Clients trying to bypass Pi-hole with DNS over HTTPS
+let doh = dynamic(["dns.google", "cloudflare-dns.com", "mozilla.cloudflare-dns.com", "chrome.cloudflare-dns.com",
+                   "dns.quad9.net", "doh.opendns.com", "dns.nextdns.io", "use-application-dns.net"]);
+ASimDnsActivityLogs
+| where TimeGenerated > ago(7d) and EventProduct == "Pi-hole" and DnsQuery in~ (doh)
+| summarize Queries = count(), LastSeen = max(TimeGenerated) by SrcIpAddr, DnsQuery, DvcAction;
+
+// DNS rebinding: public names resolving to private addresses
+ASimDnsActivityLogs
+| where TimeGenerated > ago(1d) and EventProduct == "Pi-hole" and EventOriginalType == "forwarded"
+| mv-expand Ip = split(DnsResponseName, ",") to typeof(string)
+| where ipv4_is_private(Ip)
+| summarize Queries = count() by DnsQuery, Ip, SrcIpAddr;
+
+// Threat intelligence matches (STIX table ThreatIntelIndicators)
+let iocs = ThreatIntelIndicators
+    | where IsActive and ValidUntil > now() and ObservableKey == "domain-name:value"
+    | distinct Domain = tolower(ObservableValue);
+ASimDnsActivityLogs
+| where TimeGenerated > ago(1d) and EventProduct == "Pi-hole"
+| extend Domain = tolower(DnsQuery)
+| join kind=inner iocs on Domain
+| project TimeGenerated, SrcIpAddr, DnsQuery, DvcAction, DnsResponseName;
+
+// =============================================================== Pi-hole statistics
+
+// Dashboard summary
+ASimDnsActivityLogs
+| where TimeGenerated > ago(24h) and EventProduct == "Pi-hole"
+| summarize TotalQueries = count(), Blocked = countif(DvcAction == "Deny"),
+            Cached = countif(EventOriginalType == "cached"), Forwarded = countif(EventOriginalType == "forwarded"),
+            Clients = dcount(SrcIpAddr), UniqueDomains = dcount(DnsQuery)
+| extend BlockedPct = round(100.0 * Blocked / TotalQueries, 1),
+         CacheHitPct = round(100.0 * Cached / (Cached + Forwarded), 1);
+
+// Clients with readable names (fill the datatable yourself)
+let devices = datatable(SrcIpAddr: string, Device: string) [
+    "192.168.1.10", "Laptop",
+    "192.168.1.20", "Smart TV"
+];
+ASimDnsActivityLogs
+| where TimeGenerated > ago(24h) and EventProduct == "Pi-hole"
+| summarize Queries = count(), Blocked = countif(DvcAction == "Deny"), Domains = dcount(DnsQuery) by SrcIpAddr
+| extend BlockedPct = round(100.0 * Blocked / Queries, 1)
+| join kind=leftouter devices on SrcIpAddr
+| project Device = coalesce(Device, SrcIpAddr), Queries, Blocked, BlockedPct, Domains
+| order by Queries desc;
+
+// Top three blocked domains per client
+ASimDnsActivityLogs
+| where TimeGenerated > ago(24h) and EventProduct == "Pi-hole" and DvcAction == "Deny"
+| top-nested 10 of SrcIpAddr by Blocked = count(),
+  top-nested 3 of DnsQuery by Hits = count()
+| order by Blocked desc, Hits desc;
+
+// Activity by client and hour of day, local time
+ASimDnsActivityLogs
+| where TimeGenerated > ago(7d) and EventProduct == "Pi-hole"
+| extend Hour = hourofday(datetime_utc_to_local(TimeGenerated, "Europe/Rome"))
+| summarize Queries = count() by SrcIpAddr, Hour
+| evaluate pivot(Hour, sum(Queries));
+
+// Providers behind CNAME chains
+ASimDnsActivityLogs
+| where TimeGenerated > ago(24h) and EventProduct == "Pi-hole"
+| mv-expand Cname = split(tostring(AdditionalFields.Cnames), ",") to typeof(string)
+| where isnotempty(Cname)
+| summarize Queries = count(), Domains = dcount(DnsQuery) by Provider = strcat_array(array_slice(split(Cname, "."), -2, -1), ".")
+| top 15 by Queries;
+
+// =============================================================== Pipeline and cost
+
+// Billed volume per table, MB per day over the last week
+union withsource = Table
+    (ASimDnsActivityLogs | where EventProduct == "Pi-hole"),
+    (ASimAuthenticationEventLogs | where DvcHostname == "raspberrypi"),
+    (ASimNetworkSessionLogs | where DvcHostname == "raspberrypi"),
+    PiShipperHealth_CL
+| where TimeGenerated > ago(7d)
+| summarize MBPerDay = round(sum(_BilledSize) / 1048576.0 / 7, 1) by Table;
+
+// Shipper lag, buffer and pihole.log size
+PiShipperHealth_CL
+| where TimeGenerated > ago(1d)
+| project TimeGenerated, LagSec, BufferedEvents, Errors, PiholeMB = round(PiholeLogBytes / 1048576.0, 1)
+| render timechart

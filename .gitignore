@@ -1,0 +1,8 @@
+# never commit keys, real configuration or shipper state
+*.pem
+*.key
+config.json
+state.json
+dcr-outputs.json
+__pycache__/
+*.pyc

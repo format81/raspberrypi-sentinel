@@ -1,0 +1,12 @@
+source
+| extend Geo = geo_location(SrcIp)
+| project TimeGenerated,
+          EventStartTime = TimeGenerated, EventEndTime = TimeGenerated, EventCount = toint(1),
+          EventType = "Flow", EventResult = "Failure", EventSeverity = "Low",
+          EventOriginalResultDetails = Reason, EventMessage = Message,
+          EventProduct = "OpenVPN", EventVendor = "OpenVPN", EventSchemaVersion = "0.2.6",
+          DvcAction = "Deny", DvcHostname = Hostname, DvcIpAddr = DvcIp,
+          NetworkDirection = "Inbound", NetworkProtocol = "UDP", DstAppName = "OpenVPN",
+          SrcIpAddr = SrcIp, SrcPortNumber = SrcPort, DstIpAddr = DvcIp, DstPortNumber = DstPort,
+          SrcGeoCountry = tostring(Geo.Country), SrcGeoRegion = tostring(Geo.State), SrcGeoCity = tostring(Geo.City),
+          SrcGeoLatitude = todouble(Geo.Latitude), SrcGeoLongitude = todouble(Geo.Longitude)

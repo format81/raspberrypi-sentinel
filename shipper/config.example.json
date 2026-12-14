@@ -1,0 +1,21 @@
+{
+  "tenant_id": "<tenant-id>",
+  "client_id": "<app-id>",
+  "cert_path": "/etc/sentinel-shipper/cert.pem",
+  "key_path": "/etc/sentinel-shipper/key.pem",
+  "endpoint": "<logsIngestionEndpoint from the DCR deployment>",
+  "dcr_immutable_id": "<dcrImmutableId from the DCR deployment>",
+  "hostname": "raspberrypi",
+  "dvc_ip": "192.168.1.50",
+  "product_version": "Pi-hole 5.x",
+  "ssh_port": 22,
+  "vpn_port": 1194,
+  "exclude_domains": [
+    "login.microsoftonline.com",
+    "login.microsoft.com",
+    "ingest.monitor.azure.com"
+  ],
+  "state_path": "/var/lib/sentinel-shipper/state.json",
+  "send_interval_sec": 10,
+  "health_interval_sec": 300
+}

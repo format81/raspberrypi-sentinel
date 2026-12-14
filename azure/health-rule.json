@@ -1,0 +1,46 @@
+{
+  "kind": "Scheduled",
+  "properties": {
+    "displayName": "Raspberry Pi: log shipper silent or Pi-hole log rotation broken",
+    "description": "Fires when the Raspberry Pi stops sending its heartbeat to PiShipperHealth_CL for more than 30 minutes, or when pihole.log grows beyond 1 GB because log rotation stopped working.",
+    "severity": "Medium",
+    "enabled": true,
+    "query": "let lastHeartbeat = toscalar(PiShipperHealth_CL | summarize max(TimeGenerated));\nlet piholeLogBytes = toscalar(PiShipperHealth_CL | top 1 by TimeGenerated | project PiholeLogBytes);\nprint LastHeartbeat = lastHeartbeat, PiholeLogBytes = piholeLogBytes, Computer = \"raspberrypi\"\n| extend Reason = case(\n    isnull(LastHeartbeat) or LastHeartbeat < ago(30m), \"No heartbeat from the Raspberry Pi log shipper for more than 30 minutes\",\n    PiholeLogBytes > 1000000000, \"pihole.log is larger than 1 GB: Pi-hole log rotation is broken again\",\n    \"\")\n| where isnotempty(Reason)",
+    "queryFrequency": "PT1H",
+    "queryPeriod": "PT2H",
+    "triggerOperator": "GreaterThan",
+    "triggerThreshold": 0,
+    "suppressionDuration": "PT5H",
+    "suppressionEnabled": false,
+    "tactics": [
+      "DefenseEvasion"
+    ],
+    "customDetails": {
+      "LastHeartbeat": "LastHeartbeat",
+      "PiholeLogBytes": "PiholeLogBytes"
+    },
+    "entityMappings": [
+      {
+        "entityType": "Host",
+        "fieldMappings": [
+          {
+            "identifier": "HostName",
+            "columnName": "Computer"
+          }
+        ]
+      }
+    ],
+    "alertDetailsOverride": {
+      "alertDisplayNameFormat": "Raspberry Pi: {{Reason}}"
+    },
+    "incidentConfiguration": {
+      "createIncident": true,
+      "groupingConfiguration": {
+        "enabled": false,
+        "reopenClosedIncident": false,
+        "lookbackDuration": "PT5H",
+        "matchingMethod": "AllEntities"
+      }
+    }
+  }
+}
