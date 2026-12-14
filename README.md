@@ -3,7 +3,7 @@
 Ship a Raspberry Pi's **Pi-hole DNS**, **SSH and sudo** and **OpenVPN** logs into Microsoft Sentinel's **ASIM tables**
 through the **Logs Ingestion API**, authenticated with a **certificate instead of a secret**, on a Pi that can't be upgraded.
 
-📖 **Full write-up on Medium:** *Raspberry Pi on Microsoft Sentinel, 2026 edition* → **<MEDIUM_POST_URL>**
+📖 **Full write-up on Medium:** [Raspberry Pi on Microsoft Sentinel, 2026 edition](https://medium.com/@antonio.formato/raspberry-pi-on-microsoft-sentinel-2026-edition-84a0e2d889bc)
 🕰️ The 2019 setup this replaces: [How to onboard Raspberry PI on Azure Sentinel](https://medium.com/@antonio.formato/how-to-onboard-raspberry-pi-on-azure-sentinel-57da570f1151)
 
 ![Architecture](docs/architecture.png)
